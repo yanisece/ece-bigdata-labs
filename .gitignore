@@ -18,3 +18,7 @@ s3-debug.log
 target/
 dbt_packages/
 logs/
+
+polaris/deployment/charts/
+warehouse/**/data/
+*.env
