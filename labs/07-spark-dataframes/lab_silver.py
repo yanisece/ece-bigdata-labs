@@ -30,6 +30,10 @@ if args.mode == "s3":
         .config("spark.hadoop.fs.s3a.aws.credentials.provider", "org.apache.hadoop.fs.s3a.TemporaryAWSCredentialsProvider")
         .config("spark.hadoop.fs.s3a.path.style.access", "true")
         .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
+        .config("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions")
+        .config("spark.sql.catalog.lab", "org.apache.iceberg.spark.SparkCatalog")
+        .config("spark.sql.catalog.lab.type", "hadoop")
+        .config("spark.sql.catalog.lab.warehouse", f"s3a://{bucket}/warehouse")
     )
 
 spark = builder.getOrCreate()
@@ -128,6 +132,14 @@ print("invalid_birthdates", users_validated_df.filter(~F.col("birthdate_is_valid
 if args.mode == "s3":
     stg_users.write.mode("overwrite").parquet(f"s3a://{bucket}/silver/spark/users.parquet")
     stg_orders.write.mode("overwrite").parquet(f"s3a://{bucket}/silver/spark/orders.parquet")
+    spark.sql("CREATE NAMESPACE IF NOT EXISTS lab.silver")
+    stg_users.writeTo("lab.silver.users").createOrReplace()
+    stg_orders.writeTo("lab.silver.orders").createOrReplace()
+
+    assert spark.table("lab.silver.users").count() == stg_users.count()
+    assert spark.table("lab.silver.orders").count() == stg_orders.count()
+    print("ICEBERG_VALIDATION_OK")
+    spark.sql("SELECT snapshot_id, operation FROM lab.silver.orders.snapshots").show()
 else:
     output = Path("/tmp/ece-bigdata-lab07")
     stg_users.write.mode("overwrite").parquet(str(output / "users.parquet"))
